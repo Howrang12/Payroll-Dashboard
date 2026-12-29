@@ -327,7 +327,7 @@ function applyWorkspaceData(d){if(!d)return;state.files=d.files||{};state.maps=d
    so login works even if a CDN is blocked. */
 async function apiFetch(path,options={}){
  const headers={'apikey':SUPABASE_ANON_KEY,'Content-Type':'application/json',...(options.headers||{})};
- if(cloud.session?.access_token)headers['Authorization']='Bearer '+cloud.session.access_token;
+ if(cloud.session?.access_token&&(!path.startsWith('/auth/v1/')||path.startsWith('/auth/v1/logout')))headers['Authorization']='Bearer '+cloud.session.access_token;
  let res;
  try{res=await fetch(SUPABASE_URL+path,{...options,headers})}catch(e){throw Error('Cloud se connect nahi ho raha. Internet check karke dobara try karo.')}
  let data=null;const text=await res.text();
@@ -349,7 +349,7 @@ async function restoreSession(){
  cloud.session=saved;cloud.user=saved.user;
  if(saved.expires_at>Date.now()+60000)return saved.user;
  try{const data=await apiFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:saved.refresh_token})});storeSession(data);return data.user}
- catch(e){clearSession();return null}
+ catch(e){if(e.status===400||e.status===401)clearSession();return null}
 }
 async function signOutCloud(){try{await apiFetch('/auth/v1/logout',{method:'POST'})}catch(e){}clearSession()}
 function scheduleCloudSave(){if(!cloud.ready)return;clearTimeout(cloud.saveTimer);setCloudStatus('Saving to cloud…');cloud.saveTimer=setTimeout(saveCloudWorkspace,800)}
@@ -368,9 +368,9 @@ async function loadCloudWorkspace(){
 }
 function showLoginError(msg){const e=document.getElementById('loginError');e.textContent=msg;e.style.display='block';document.getElementById('loginOk').style.display='none'}
 function showLoginOk(msg){const e=document.getElementById('loginOk');e.textContent=msg;e.style.display='block';document.getElementById('loginError').style.display='none'}
-async function enterApp(user){cloud.user=user;document.getElementById('userEmail').textContent=(cloud.companyName?cloud.companyName+' · ':'')+user.email;document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('loginWrap').classList.add('hidden');placeUserBar();renderMonthGrid();fillAllSelects();renderAll()}
+async function enterApp(user){cloud.user=user;document.getElementById('userEmail').textContent=(cloud.companyName?cloud.companyName+' · ':'')+user.email;document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('loginWrap').classList.add('hidden');placeUserBar();try{renderMonthGrid();fillAllSelects();renderAll()}catch(e){console.warn('Render after login failed',e)}}
 async function initAuth(){
- await restoreWorkspace();renderMonthGrid();fillAllSelects();renderAll();
+ await restoreWorkspace();try{renderMonthGrid();fillAllSelects();renderAll()}catch(e){console.warn('Initial render failed',e)}
  if(!cloudConfigured()){document.getElementById('previewBtn').classList.remove('hidden');setCloudStatus('Preview mode — cloud not connected');return}
  const user=await restoreSession();
  if(user){try{await loadCloudWorkspace();await enterApp(user)}catch(e){showLoginError(e.message)}}
