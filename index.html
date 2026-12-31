@@ -332,26 +332,97 @@ async function apiFetch(path,options={}){
  try{res=await fetch(SUPABASE_URL+path,{...options,headers})}catch(e){throw Error('Cloud se connect nahi ho raha. Internet check karke dobara try karo.')}
  let data=null;const text=await res.text();
  if(text){try{data=JSON.parse(text)}catch(e){data=text}}
- if(!res.ok){const msg=(data&&(data.msg||data.message||data.error_description||data.error))||('Request failed ('+res.status+')');const err=Error(msg);err.status=res.status;throw err}
+ if(!res.ok){
+  // Access token expired mid-use: refresh silently once and retry, never log out.
+  if(res.status===401&&!options._retried&&!path.startsWith('/auth/v1/')&&cloud.session?.refresh_token){
+   const ok=await ensureFreshSession(true);
+   if(ok)return apiFetch(path,{...options,_retried:true});
+  }
+  const msg=(data&&(data.msg||data.message||data.error_description||data.error))||('Request failed ('+res.status+')');const err=Error(msg);err.status=res.status;throw err}
  return data;
 }
-function storeSession(data){cloud.session={access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Date.now()+((data.expires_in||3600)*1000),user:data.user};cloud.user=data.user;localStorage.setItem(SESSION_KEY,JSON.stringify(cloud.session))}
-function clearSession(){cloud.session=null;cloud.user=null;cloud.ready=false;cloud.companyId=null;localStorage.removeItem(SESSION_KEY)}
+/* ===== Session persistence: stay logged in 1 hour idle, active use extends =====
+   Root-cause fix (31 Dec): previously there was NO auto-refresh and NO check on
+   returning to the tab. Supabase access tokens expire in ~1 hour and refresh
+   tokens rotate (single-use). A discarded/reloaded tab or a second tab could
+   refresh with an already-rotated token, get 400, and clearSession() wiped the
+   shared localStorage session -> sudden "logout" on tab switch, and the first
+   login click then failed against the stale state (second click worked). */
+const ACTIVITY_KEY='qrconnect24_last_activity';
+const IDLE_LIMIT_MS=60*60*1000; // 1 hour idle, then logout; any activity resets it
+cloud.refreshPromise=null;cloud.keeperTimer=null;cloud.activityWriteAt=0;cloud.loggingIn=false;cloud.idleLoggedOut=false;
+function readSavedSession(){try{return JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch(e){return null}}
+function adoptSavedSession(){const saved=readSavedSession();if(saved?.refresh_token&&(saved.refresh_token!==cloud.session?.refresh_token||(saved.expires_at||0)>(cloud.session?.expires_at||0))){cloud.session=saved;cloud.user=saved.user||cloud.user;return true}return false}
+function markActivity(force){if(!cloud.session)return;const now=Date.now();if(force||now-cloud.activityWriteAt>5000){cloud.activityWriteAt=now;try{localStorage.setItem(ACTIVITY_KEY,String(now))}catch(e){}}}
+function lastActivityAt(){const v=Number(localStorage.getItem(ACTIVITY_KEY)||0);return v>0?v:0}
+function idleExpired(){const last=lastActivityAt();return !!last&&(Date.now()-last>IDLE_LIMIT_MS)}
+function storeSession(data){const prevUser=cloud.user||readSavedSession()?.user;cloud.session={access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Date.now()+((data.expires_in||3600)*1000),user:data.user||prevUser};cloud.user=cloud.session.user;try{localStorage.setItem(SESSION_KEY,JSON.stringify(cloud.session))}catch(e){}markActivity(true);scheduleSessionKeeper()}
+function clearSession(){cloud.session=null;cloud.user=null;cloud.ready=false;cloud.companyId=null;cloud.companyName='';try{localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACTIVITY_KEY)}catch(e){}if(cloud.keeperTimer){clearTimeout(cloud.keeperTimer);cloud.keeperTimer=null}}
+function showLoginScreen(msg){const w=document.getElementById('loginWrap');if(w)w.classList.remove('hidden');const b=document.getElementById('logoutBtn');if(b)b.classList.add('hidden');const u=document.getElementById('userEmail');if(u)u.textContent='';setCloudStatus('');const pw=document.getElementById('loginPassword');if(pw)pw.value='';if(msg)showLoginError(msg)}
+function forceLogout(msg){clearSession();showLoginScreen(msg)}
+async function ensureFreshSession(force){
+ adoptSavedSession(); // another tab may already have rotated the token — use theirs
+ if(!cloud.session?.refresh_token)return false;
+ if(!force&&cloud.session.expires_at>Date.now()+5*60*1000)return true; // still fresh
+ if(cloud.refreshPromise)return cloud.refreshPromise;
+ const attemptedToken=cloud.session.refresh_token;
+ cloud.refreshPromise=(async()=>{
+  try{
+   const data=await apiFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:attemptedToken})});
+   storeSession(data);return true;
+  }catch(e){
+   // If storage now holds a DIFFERENT (newer) token, another tab refreshed first — adopt, don't logout.
+   const saved=readSavedSession();
+   if(saved?.refresh_token&&saved.refresh_token!==attemptedToken){cloud.session=saved;cloud.user=saved.user||cloud.user;scheduleSessionKeeper();return saved.expires_at>Date.now()}
+   if(e.status===400||e.status===401){forceLogout('Session expire ho gaya hai. Dobara login karo.');return false}
+   return false; // network/transient error: keep session, retry on next check
+  }finally{cloud.refreshPromise=null}
+ })();
+ return cloud.refreshPromise;
+}
+function scheduleSessionKeeper(){
+ if(cloud.keeperTimer)clearTimeout(cloud.keeperTimer);
+ if(!cloud.session)return;
+ const untilRefresh=Math.max(15000,(cloud.session.expires_at||0)-Date.now()-5*60*1000);
+ cloud.keeperTimer=setTimeout(()=>{checkSession()},Math.min(untilRefresh,60000));
+}
+async function checkSession(){
+ if(!cloud.session)return;
+ if(idleExpired()){cloud.idleLoggedOut=true;forceLogout('1 ghante tak use nahi hua, isliye logout ho gaya. Dobara login karo.');return}
+ await ensureFreshSession(false);
+ scheduleSessionKeeper();
+}
+function startSessionKeeper(){markActivity(true);scheduleSessionKeeper()}
 async function signIn(email,password){
  let data;
  try{data=await apiFetch('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})})}
  catch(e){if(e.status===400||e.status===401)throw Error('Login failed. Email ID ya password galat hai.');throw e}
- storeSession(data);return data.user;
+ cloud.idleLoggedOut=false;storeSession(data);return data.user;
 }
 async function restoreSession(){
- let saved=null;try{saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch(e){}
+ const saved=readSavedSession();
  if(!saved?.refresh_token)return null;
+ if(!lastActivityAt()){try{localStorage.setItem(ACTIVITY_KEY,String(Date.now()))}catch(e){}} // migrate old sessions, don't logout
+ if(idleExpired()){cloud.idleLoggedOut=true;clearSession();return null}
  cloud.session=saved;cloud.user=saved.user;
- if(saved.expires_at>Date.now()+60000)return saved.user;
- try{const data=await apiFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:saved.refresh_token})});storeSession(data);return data.user}
- catch(e){if(e.status===400||e.status===401)clearSession();return null}
+ if(saved.expires_at>Date.now()+60000){scheduleSessionKeeper();return saved.user}
+ const ok=await ensureFreshSession(true);
+ if(ok)return cloud.user;
+ return cloud.session?cloud.user:null; // transient failure: stay "logged in" locally, keeper retries
 }
 async function signOutCloud(){try{await apiFetch('/auth/v1/logout',{method:'POST'})}catch(e){}clearSession()}
+/* Activity = session extends. Idle clock only runs from last activity. */
+['mousemove','mousedown','keydown','click','scroll','touchstart','wheel'].forEach(ev=>window.addEventListener(ev,()=>{if(cloud.session&&document.getElementById('loginWrap')?.classList.contains('hidden'))markActivity(false)},{passive:true}));
+/* Returning to the tab: silently re-validate/refresh, never flash logout on transient errors. */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkSession()});
+window.addEventListener('focus',()=>checkSession());
+window.addEventListener('pageshow',()=>checkSession());
+window.addEventListener('online',()=>checkSession());
+/* Keep tabs in sync: logout in one tab logs out others; fresh token is adopted. */
+window.addEventListener('storage',e=>{
+ if(e.key===SESSION_KEY){if(!e.newValue){if(cloud.session)forceLogout()}else adoptSavedSession()}
+ if(e.key===ACTIVITY_KEY&&cloud.session){/* other tab active: idle clock already shared */}
+});
 function scheduleCloudSave(){if(!cloud.ready)return;clearTimeout(cloud.saveTimer);setCloudStatus('Saving to cloud…');cloud.saveTimer=setTimeout(saveCloudWorkspace,800)}
 async function saveCloudWorkspace(){if(!cloud.ready)return;if(cloud.saving){cloud.pendingSave=true;return}cloud.saving=true;try{await apiFetch('/rest/v1/workspaces?on_conflict=company_id',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({company_id:cloud.companyId,data:workspacePayload(),updated_by:cloud.user.id,updated_at:new Date().toISOString()})});setCloudStatus('Saved to cloud ✓')}catch(e){console.warn('Cloud save failed',e);setCloudStatus('Cloud save failed — saved in this browser')}cloud.saving=false;if(cloud.pendingSave){cloud.pendingSave=false;scheduleCloudSave()}}
 async function loadCloudWorkspace(){
@@ -368,16 +439,34 @@ async function loadCloudWorkspace(){
 }
 function showLoginError(msg){const e=document.getElementById('loginError');e.textContent=msg;e.style.display='block';document.getElementById('loginOk').style.display='none'}
 function showLoginOk(msg){const e=document.getElementById('loginOk');e.textContent=msg;e.style.display='block';document.getElementById('loginError').style.display='none'}
-async function enterApp(user){cloud.user=user;document.getElementById('userEmail').textContent=(cloud.companyName?cloud.companyName+' · ':'')+user.email;document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('loginWrap').classList.add('hidden');placeUserBar();try{renderMonthGrid();fillAllSelects();renderAll()}catch(e){console.warn('Render after login failed',e)}}
+async function enterApp(user){cloud.user=user;document.getElementById('userEmail').textContent=(cloud.companyName?cloud.companyName+' · ':'')+user.email;document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('loginWrap').classList.add('hidden');placeUserBar();startSessionKeeper();try{renderMonthGrid();fillAllSelects();renderAll()}catch(e){console.warn('Render after login failed',e)}}
 async function initAuth(){
  await restoreWorkspace();try{renderMonthGrid();fillAllSelects();renderAll()}catch(e){console.warn('Initial render failed',e)}
  if(!cloudConfigured()){document.getElementById('previewBtn').classList.remove('hidden');setCloudStatus('Preview mode — cloud not connected');return}
  const user=await restoreSession();
- if(user){try{await loadCloudWorkspace();await enterApp(user)}catch(e){showLoginError(e.message)}}
+ if(user){try{await loadCloudWorkspace();await enterApp(user)}catch(e){
+   if(/not linked to a company/i.test(e.message)){showLoginError(e.message)}
+   else{await enterApp(user);setCloudStatus('Cloud reconnect ho raha hai… data is browser mein safe hai');setTimeout(()=>{loadCloudWorkspace().then(()=>{try{renderMonthGrid();fillAllSelects();renderAll()}catch(_){}}).catch(()=>{})},5000)}
+ }}
+ else if(cloud.idleLoggedOut)showLoginError('1 ghante tak use nahi hua, isliye logout ho gaya. Dobara login karo.');
 }
-document.getElementById('loginForm').addEventListener('submit',async e=>{e.preventDefault();const btn=document.getElementById('loginBtn');btn.disabled=true;btn.textContent='Logging in…';try{const email=document.getElementById('loginEmail').value.trim();const password=document.getElementById('loginPassword').value;const user=await signIn(email,password);await loadCloudWorkspace();await enterApp(user)}catch(err){showLoginError(err.message)}btn.disabled=false;btn.textContent='Login'});
+document.getElementById('loginForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(cloud.loggingIn)return; // one click = one login attempt; ignore double-submit
+ cloud.loggingIn=true;
+ const btn=document.getElementById('loginBtn');btn.disabled=true;btn.textContent='Logging in…';
+ document.getElementById('loginError').style.display='none';
+ try{
+  const email=document.getElementById('loginEmail').value.trim();
+  const password=document.getElementById('loginPassword').value;
+  const user=await signIn(email,password);
+  try{await loadCloudWorkspace()}catch(le){if(/not linked to a company/i.test(le.message))throw le;setCloudStatus('Cloud reconnect ho raha hai…')}
+  await enterApp(user);
+ }catch(err){showLoginError(err.message)}
+ finally{cloud.loggingIn=false;btn.disabled=false;btn.textContent='Login'}
+});
 document.getElementById('forgotBtn').addEventListener('click',async()=>{const email=document.getElementById('loginEmail').value.trim();if(!email){showLoginError('Pehle apna company email ID likho, phir Forgot password dabao.');return}try{await apiFetch('/auth/v1/recover?redirect_to='+encodeURIComponent(location.href),{method:'POST',body:JSON.stringify({email})});showLoginOk('Password reset email bhej diya hai. Inbox check karo.')}catch(e){showLoginError('Reset email nahi gaya. Admin se contact karo.')}});
-document.getElementById('logoutBtn').addEventListener('click',async()=>{await signOutCloud();document.getElementById('loginWrap').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');document.getElementById('userEmail').textContent='';setCloudStatus('')});
+document.getElementById('logoutBtn').addEventListener('click',async()=>{const b=document.getElementById('logoutBtn');b.disabled=true;b.textContent='Logging out…';await signOutCloud();showLoginScreen();b.disabled=false;b.textContent='Logout'});
 document.getElementById('previewBtn').addEventListener('click',()=>{document.getElementById('loginWrap').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('userEmail').textContent='Preview only';setCloudStatus('Preview mode — data stays in this browser');placeUserBar()});
 function dbOpen(){return new Promise((resolve,reject)=>{let req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DB_STORE))req.result.createObjectStore(DB_STORE)};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function persistWorkspace(){try{let db=await dbOpen();await new Promise((resolve,reject)=>{let tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put({files:state.files,maps:state.maps,selectedGroup:state.selectedGroup,selectedGroupDimension:state.selectedGroupDimension||'Department'},DB_KEY);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close()}catch(e){console.warn('Local persistence failed',e)}scheduleCloudSave()}
