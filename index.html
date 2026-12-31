@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QR Connect 24 | HR Payroll Analytics</title>
+<title>QR Connect 24 Network | HR Payroll Analytics</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f4f7fb;--nav:#101d35;--nav2:#172945;--ink:#17243a;--muted:#728096;--line:#e5eaf1;--blue:#3867e8;--blue2:#eaf0ff;--green:#12835b;--red:#c74747;--amber:#b87912;--card:#fff}
@@ -218,26 +218,96 @@ tbody tr:hover{background:#f8fbff}
 .welcome .logoutbtn:hover{background:#e8effc}
 .welcome .cloudstatus{color:#a9c3e8}
 </style>
-<style>/* perf: no blur/transitions */*{transition:none!important}.side,.top,.welcome .btn{backdrop-filter:none!important}.card{box-shadow:0 1px 3px #0f172a0d!important}.card:hover{transform:none!important;box-shadow:0 1px 3px #0f172a0d!important}</style></head>
+<style>/* perf: no blur/transitions */*{transition:none!important}.side,.top,.welcome .btn{backdrop-filter:none!important}.card{box-shadow:0 1px 3px #0f172a0d!important}.card:hover{transform:none!important;box-shadow:0 1px 3px #0f172a0d!important}</style>
+<style>
+/* ===== v9: premium login screen ===== */
+.loginwrap{background:radial-gradient(900px 520px at 15% 10%,#1d4ed855,transparent 60%),radial-gradient(800px 500px at 90% 90%,#0ea5e944,transparent 60%),linear-gradient(150deg,#081426,#0b1b33 45%,#10294f);padding:22px;overflow:auto}
+.loginwrap:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:44px 44px;pointer-events:none}
+.loginshell{position:relative;width:100%;max-width:920px;display:grid;grid-template-columns:1.05fr .95fr;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 34px 90px #00000073,0 4px 18px #00000040}
+.loginbrand{background:linear-gradient(160deg,#0b1b33,#12325f 58%,#1d4ed8);color:#fff;padding:42px 40px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.loginbrand:after{content:"";position:absolute;width:340px;height:340px;border-radius:50%;border:52px solid #ffffff0d;right:-150px;bottom:-150px}
+.loginbrand .brandrow{display:flex;align-items:center;gap:13px;position:relative;z-index:1}
+.loginbrand .logo{width:52px;height:52px;border-radius:14px;font-size:25px;background:linear-gradient(135deg,#38bdf8,#2563eb);box-shadow:0 10px 24px #00000055;display:grid;place-items:center;color:#fff;font-weight:800}
+.loginbrand .brandname{font-size:19px;font-weight:800;letter-spacing:.4px;line-height:1.15}
+.loginbrand .brandtag{font-size:10px;letter-spacing:.22em;color:#9db8dc;font-weight:700;margin-top:3px}
+.loginbrand h2{font-size:31px;line-height:1.18;letter-spacing:-.02em;margin:52px 0 12px;position:relative;z-index:1}
+.loginbrand p{color:#b9cbe6;font-size:14px;line-height:1.65;margin:0;max-width:340px;position:relative;z-index:1}
+.loginfeats{margin-top:auto;padding-top:42px;display:grid;gap:13px;position:relative;z-index:1}
+.loginfeat{display:flex;gap:11px;align-items:center;color:#dbeafe;font-size:13px;font-weight:600}
+.loginfeat .fic{width:30px;height:30px;flex:0 0 30px;border-radius:9px;background:#ffffff17;border:1px solid #ffffff26;display:grid;place-items:center;font-size:14px}
+.logincard{border:0;border-top:0;border-radius:0;box-shadow:none;max-width:none;width:auto;padding:46px 44px;display:flex;flex-direction:column;justify-content:center}
+.logincard .logo{display:none}
+.logincard h1{font-size:26px;font-weight:800;color:#0f172a;letter-spacing:-.02em;text-align:left;margin:0 0 6px}
+.logincard .sub{text-align:left;font-size:13.5px;color:#64748b;margin-bottom:30px}
+.logincard label{font-size:12.5px;font-weight:700;color:#334155;margin:16px 0 7px;letter-spacing:.01em}
+.fieldwrap{position:relative}
+.fieldwrap .ficon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#94a3b8;display:grid;place-items:center;pointer-events:none}
+.logincard .fieldwrap input{width:100%;border:1.5px solid #dbe3ee;border-radius:12px;padding:13px 44px 13px 43px;font-size:15px;background:#f8fafc;color:#0f172a}
+.logincard .fieldwrap input::placeholder{color:#a3b1c4}
+.logincard .fieldwrap input:focus{outline:none;border-color:#2563eb;background:#fff;box-shadow:0 0 0 4px #2563eb1f}
+.pwtoggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:#64748b;font-size:12px;font-weight:700;padding:8px 9px;border-radius:8px;cursor:pointer}
+.pwtoggle:hover{color:#1d4ed8;background:#eff6ff}
+.loginbtn{margin-top:26px;padding:14px;border-radius:12px;background:linear-gradient(180deg,#2563eb,#1d4ed8);font-size:15.5px;font-weight:750;box-shadow:0 10px 22px #2563eb40;letter-spacing:.01em}
+.loginbtn:hover{background:linear-gradient(180deg,#1d4ed8,#1e40af)}
+.loginbtn:active{transform:translateY(1px)}
+.loginbtn:disabled{opacity:.6;cursor:wait;box-shadow:none}
+.loginerr,.loginok{border-radius:10px;padding:11px 13px;font-size:12.5px;line-height:1.5}
+.loginerr{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+.loginok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+.loginlinks{margin-top:20px;padding-top:18px;border-top:1px solid #eef2f7;font-size:12.5px;color:#94a3b8;align-items:center;gap:12px}
+.loginlinks button{color:#1d4ed8;font-weight:700;font-size:12.5px;white-space:nowrap}
+.loginlinks button:hover{text-decoration:underline}
+.loginsecure{margin-top:18px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:11.5px}
+.previewbtn{border-radius:12px;margin-top:16px}
+@media(max-width:820px){.loginshell{grid-template-columns:1fr;max-width:460px}.loginbrand{padding:26px 28px}.loginbrand h2{font-size:23px;margin:26px 0 8px}.loginbrand p{font-size:13px}.loginfeats{display:none}.logincard{padding:32px 28px 36px}}
+
+/* v9b: black & white theme to match company logo */
+.loginwrap{background:radial-gradient(900px 520px at 15% 10%,#ffffff14,transparent 60%),radial-gradient(800px 500px at 90% 90%,#ffffff0d,transparent 60%),linear-gradient(150deg,#000,#111 50%,#1c1c1c)}
+.loginbrand{background:linear-gradient(160deg,#000,#161616 58%,#262626)}
+.loginbrand .brandtag{color:#a3a3a3}
+.loginbrand p{color:#c9c9c9}
+.loginfeat{color:#f5f5f5}
+.loginbrand .logo{background:#fff;box-shadow:0 10px 24px #00000088;padding:0;overflow:hidden}
+.loginbrand .logo img{width:100%;height:100%;display:block;object-fit:cover}
+.logincard .fieldwrap input:focus{border-color:#111;box-shadow:0 0 0 4px #00000014}
+.pwtoggle:hover{color:#000;background:#f0f0f0}
+.loginbtn{background:linear-gradient(180deg,#262626,#000);box-shadow:0 10px 22px #00000040}
+.loginbtn:hover{background:linear-gradient(180deg,#000,#262626)}
+.loginlinks button{color:#000}
+@media(max-width:420px){.loginwrap{padding:12px}.loginbrand{padding:22px}.logincard{padding:28px 22px 32px}.logincard h1{font-size:23px}.loginlinks{flex-direction:column;align-items:flex-start;gap:8px}}
+</style></head>
 <body>
 <div class="loginwrap" id="loginWrap">
- <div class="logincard">
-  <div class="logo">Q</div>
-  <h1>QR Connect 24</h1>
-  <div class="sub">HR Payroll Analytics · Company login</div>
-  <form id="loginForm">
-   <label for="loginEmail">Company Email ID</label>
-   <input id="loginEmail" type="email" autocomplete="username" placeholder="name@company.com" required>
-   <label for="loginPassword">Password</label>
-   <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required>
-   <button class="loginbtn" id="loginBtn" type="submit">Login</button>
-  </form>
-  <div class="loginerr" id="loginError"></div>
-  <div class="loginok" id="loginOk"></div>
-  <div class="loginlinks"><span>Access is given by admin only</span><button type="button" id="forgotBtn">Forgot password?</button></div>
-  <button class="previewbtn hidden" id="previewBtn" type="button">Cloud setup pending — open preview only</button>
+ <div class="loginshell">
+  <div class="loginbrand">
+   <div class="brandrow"><div class="logo"><img src="data:image/png;base64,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" alt="QR Connect 24 logo" width="52" height="52"></div><div><div class="brandname">QR Connect 24 Network</div><div class="brandtag">HR PAYROLL ANALYTICS</div></div></div>
+   <h2>Payroll ka poora hisaab,<br>ek hi jagah.</h2>
+   <p>Monthly salary, headcount, comparison aur LOP analysis — company ka data surakshit, sirf aapki team ke liye.</p>
+   <div class="loginfeats">
+    <div class="loginfeat"><span class="fic">▦</span>Live payroll dashboard &amp; KPIs</div>
+    <div class="loginfeat"><span class="fic">⇄</span>Month-wise comparison &amp; variance</div>
+    <div class="loginfeat"><span class="fic">🔒</span>Company-wise private cloud data</div>
+   </div>
+  </div>
+  <div class="logincard">
+   <h1>Welcome back</h1>
+   <div class="sub">Apni company ID se login karo</div>
+   <form id="loginForm">
+    <label for="loginEmail">Company Email ID</label>
+    <div class="fieldwrap"><span class="ficon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><input id="loginEmail" type="email" autocomplete="username" placeholder="name@company.com" required></div>
+    <label for="loginPassword">Password</label>
+    <div class="fieldwrap"><span class="ficon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required><button class="pwtoggle" id="pwToggle" type="button" aria-label="Show password">Show</button></div>
+    <button class="loginbtn" id="loginBtn" type="submit">Login</button>
+   </form>
+   <div class="loginerr" id="loginError"></div>
+   <div class="loginok" id="loginOk"></div>
+   <div class="loginlinks"><span>Access is given by admin only</span><button type="button" id="forgotBtn">Forgot password?</button></div>
+   <button class="previewbtn hidden" id="previewBtn" type="button">Cloud setup pending — open preview only</button>
+   <div class="loginsecure"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Secure login · 1 ghante tak login rahega, use karte raho to session chalta rahega</div>
+  </div>
  </div>
 </div>
+<script>document.getElementById('pwToggle').addEventListener('click',function(){var p=document.getElementById('loginPassword');var show=p.type==='password';p.type=show?'text':'password';this.textContent=show?'Hide':'Show';this.setAttribute('aria-label',show?'Hide password':'Show password');p.focus()});</script>
 <div class="shell">
 <aside class="side"><div class="brand"><div class="logo">Q</div><div class="brandtext"><b>QR CONNECT 24</b><small>HR PAYROLL ANALYTICS</small></div></div>
 <nav class="nav">
